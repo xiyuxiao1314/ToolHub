@@ -28,6 +28,8 @@ fn main() {
             "market_add",
             "market_share",
             "market_export",
+            "migration_skill_bundle",
+            "save_workbench_migration",
             "tool_file_icon",
             "default_export_path_string",
             "save_text_file",

@@ -29,7 +29,7 @@ fn read_bundle(path: &Path) -> Result<SkillBundle, String> {
         .map_err(|_| "能力包读取失败")?;
     SkillBundle::parse(&data)
 }
-fn linked(path: &Path) -> Result<bool, String> {
+pub(crate) fn linked(path: &Path) -> Result<bool, String> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     {
@@ -195,9 +195,8 @@ async fn collection(bundle: &SkillBundle) -> Result<Value, String> {
         return Ok(json!({"status":"not_added"}));
     }
     let existing = crate::rpc("skill.inspect".into(), json!({"id":bundle.manifest.id})).await?;
-    let manifest = toolhub_core::SkillManifest::validate_json(&existing["manifest"])
-        .map_err(|e| e.to_string())?;
-    let same = manifest == bundle.manifest
+    let same = toolhub_core::SkillManifest::validate_json(&existing["manifest"])
+        .is_ok_and(|manifest| manifest == bundle.manifest)
         && existing["instructions"].as_str() == Some(bundle.instructions.as_str());
     Ok(json!({"status":if same{"added"}else{"conflict"}}))
 }
@@ -264,6 +263,10 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
 #[tauri::command]
 pub async fn market_add(key: String) -> Result<Value, String> {
     let (bundle, _) = selected(&key)?;
+    add_bundle(&bundle).await
+}
+
+async fn add_bundle(bundle: &SkillBundle) -> Result<Value, String> {
     if !bundle
         .manifest
         .library_compatibility(std::env::consts::OS, Some(&bundle.instructions))
@@ -271,14 +274,14 @@ pub async fn market_add(key: String) -> Result<Value, String> {
     {
         return Err("此能力包不适用于当前平台".into());
     }
-    let status = collection(&bundle).await?;
+    let status = collection(bundle).await?;
     if status["status"] == "conflict" {
         return Err("Skill 库已有相同 ID 的不同内容，市场不会覆盖；请使用新的 Skill ID".into());
     }
     if status["status"] == "added" {
         return Ok(json!({"status":"already_added","id":bundle.manifest.id}));
     }
-    let path = snapshot(&bundle, &cache_root()?)?;
+    let path = snapshot(bundle, &cache_root()?)?;
     crate::rpc(
         "skill.register".into(),
         json!({"path":path,"if_absent":true}),
@@ -286,6 +289,72 @@ pub async fn market_add(key: String) -> Result<Value, String> {
     .await?;
     Ok(json!({"status":"added","id":bundle.manifest.id}))
 }
+pub(crate) fn validate_migration_bundle(
+    value: &Value,
+    expected_digest: &str,
+) -> Result<SkillBundle, String> {
+    let data = serde_json::to_vec(value).map_err(|e| e.to_string())?;
+    let bundle = SkillBundle::parse(&data)?;
+    if serde_json::to_value(&bundle).map_err(|e| e.to_string())? != *value {
+        return Err("Skill 正文含有未认可的字段或格式".into());
+    }
+    let hash = hex::encode(Sha256::digest(bundle.migration_bytes()?));
+    if hash != expected_digest {
+        return Err("Skill 内容摘要与迁移清单不一致".into());
+    }
+    Ok(bundle)
+}
+
+#[tauri::command]
+pub async fn migration_skill_bundle(
+    bundle: Value,
+    expected_digest: String,
+    restore: bool,
+) -> Result<Value, String> {
+    let bundle = validate_migration_bundle(&bundle, &expected_digest)?;
+
+    let reusable = bundle
+        .manifest
+        .library_compatibility(std::env::consts::OS, Some(&bundle.instructions))
+        .reusable;
+    let status = collection(&bundle).await?;
+    let state = match status["status"].as_str() {
+        Some("added") => "already_added",
+        Some("conflict") => "conflict",
+        _ if !reusable => "unsupported",
+        _ => "ready",
+    };
+    if restore && state == "ready" {
+        return add_bundle(&bundle).await;
+    }
+
+    let missing = if state == "ready" && !restore {
+        let preview = crate::rpc(
+            "skill.preview".into(),
+            json!({"manifest":bundle.manifest,"instructions":bundle.instructions}),
+        )
+        .await?;
+        preview["requires"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row["satisfied"] == false)
+            .filter_map(|row| row["requirement"]["capability"].as_str())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    } else {
+        vec![]
+    };
+    Ok(json!({
+        "id": bundle.manifest.id,
+        "version": bundle.version,
+        "digest": expected_digest,
+        "bundle": bundle,
+        "status": state,
+        "missing": missing,
+    }))
+}
+
 pub fn share_text(bundle: &SkillBundle) -> Result<String, String> {
     let bytes = bundle.bytes()?;
     let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;

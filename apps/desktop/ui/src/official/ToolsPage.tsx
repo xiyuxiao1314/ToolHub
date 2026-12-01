@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import ToolsList from '../ToolsList'
+import { TOOL_GROUPED_KEY } from '../workbench/migration'
 import ProjectDependencies from '../ProjectDependencies'
 import ToolIcon from '../ToolIcon'
 import AgentHelp from '../AgentHelp'
@@ -72,7 +73,7 @@ export default function ToolsPage(props: WorkbenchContext) {
                   ))}
                 </div>
                 <div className="tool-count-note" role="status" aria-live="polite">
-                  <div>当前 {shown.length} 个安装实例 · {toolKindCount(shown)} 种工具 <button className="btn" onClick={() => {setGrouped(!grouped);localStorage.setItem('th.grouped',String(!grouped))}}>{grouped ? '显示安装实例' : '按工具合并'}</button></div>
+                  <div>当前 {shown.length} 个安装实例 · {toolKindCount(shown)} 种工具 <button className="btn" onClick={() => {setGrouped(!grouped);localStorage.setItem(TOOL_GROUPED_KEY,String(!grouped))}}>{grouped ? '显示安装实例' : '按工具合并'}</button></div>
                   <div className="muted">
                     分类标签可重叠；不同安装位置分别计数。
                     {!prefs.showHidden && inventoryCounts.unavailable > 0 && ` 已隐藏 ${inventoryCounts.unavailable} 个不可用实例。`}

@@ -4372,6 +4372,7 @@ name = "toolhub-skills"
 version = "0.3.0-beta.15"
 dependencies = [
  "hex",
+ "regex",
  "serde",
  "serde_json",
  "sha2",

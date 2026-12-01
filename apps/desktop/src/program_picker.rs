@@ -196,16 +196,27 @@ pub async fn save_bundle_file(
     window: tauri::WebviewWindow,
     name: String,
 ) -> Result<Option<String>, String> {
-    save_file(window, name, false, false).await
+    save_file(window, name, SaveKind::Bundle).await
 }
 pub async fn save_text_document(window: tauri::WebviewWindow, name: String) -> Result<Option<String>, String> {
-    save_file(window, name, false, true).await
+    save_file(window, name, SaveKind::Document).await
 }
+pub async fn save_migration_file(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    save_file(window, "toolhub-workbench.json".into(), SaveKind::Migration).await
+}
+
+#[derive(Clone, Copy)]
+enum SaveKind {
+    Bundle,
+    Document,
+    Media,
+    Migration,
+}
+
 async fn save_file(
     window: tauri::WebviewWindow,
     name: String,
-    media: bool,
-    text: bool,
+    kind: SaveKind,
 ) -> Result<Option<String>, String> {
     #[cfg(windows)]
     {
@@ -242,35 +253,32 @@ async fn save_file(
                     )
                     .map_err(|e| e.to_string())?;
                 dialog
-                    .SetTitle(if text {
-                        w!("导出扩展文档")
-                    } else if media {
-                        w!("保存媒体处理结果")
-                    } else {
-                        w!("导出 ToolHub 通用能力包")
+                    .SetTitle(match kind {
+                        SaveKind::Bundle => w!("导出 ToolHub 通用能力包"),
+                        SaveKind::Document => w!("导出扩展文档"),
+                        SaveKind::Media => w!("保存媒体处理结果"),
+                        SaveKind::Migration => w!("导出 ToolHub 工作台迁移包"),
                     })
                     .map_err(|e| e.to_string())?;
                 dialog
                     .SetFileName(&HSTRING::from(&name))
                     .map_err(|e| e.to_string())?;
                 dialog
-                    .SetDefaultExtension(&HSTRING::from(if media || text {
-                        name.rsplit('.').next().unwrap_or("mp4")
-                    } else {
-                        "json"
-                    }))
+                    .SetDefaultExtension(&HSTRING::from(name.rsplit('.').next().unwrap_or("json")))
                     .map_err(|e| e.to_string())?;
                 dialog
                     .SetFileTypes(&[COMDLG_FILTERSPEC {
-                        pszName: if text { w!("文本预设") } else if media {
-                            w!("媒体文件")
-                        } else {
-                            w!("ToolHub 能力包")
+                        pszName: match kind {
+                            SaveKind::Bundle => w!("ToolHub 能力包"),
+                            SaveKind::Document => w!("文本预设"),
+                            SaveKind::Media => w!("媒体文件"),
+                            SaveKind::Migration => w!("ToolHub 工作台迁移包"),
                         },
-                        pszSpec: if text { w!("*.md;*.json;*.txt") } else if media {
-                            w!("*.*")
-                        } else {
-                            w!("*.toolhub-skill.json")
+                        pszSpec: match kind {
+                            SaveKind::Bundle => w!("*.toolhub-skill.json"),
+                            SaveKind::Document => w!("*.md;*.json;*.txt"),
+                            SaveKind::Media => w!("*.*"),
+                            SaveKind::Migration => w!("*.json"),
                         },
                     }])
                     .map_err(|e| e.to_string())?;
@@ -297,14 +305,14 @@ async fn save_file(
         let _ = window;
         #[cfg(target_os = "macos")]
         return tauri::async_runtime::spawn_blocking(move || {
-            let _ = (media, text);
-            crate::macos::choose("save", &name)
+            let operation = if matches!(kind, SaveKind::Migration) { "save_migration" } else { "save" };
+            crate::macos::choose(operation, &name)
         })
         .await
         .map_err(|e| e.to_string())?;
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = (name, text);
+            let _ = (name, kind);
             Err("当前平台暂不支持能力包导出选择器".into())
         }
     }
@@ -358,7 +366,7 @@ pub async fn pick_cli_path(
         return Err("invalid media filename".into());
     }
     if save {
-        return save_file(window, name, true, false).await;
+        return save_file(window, name, SaveKind::Media).await;
     }
     #[cfg(windows)]
     {

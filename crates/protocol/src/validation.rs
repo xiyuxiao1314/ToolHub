@@ -397,7 +397,7 @@ fn validate_extension(
             "confirmation",
         ],
         "extension.list" => &[],
-        "extension.preferences" => &["settings"],
+        "extension.preferences" => &["settings", "merge"],
         "extension.invoke" => &["id", "expected_digest", "method", "params"],
         "extension.preview" => &["package"],
         "extension.install" => &["package", "digest", "expected_digest", "source"],
@@ -430,8 +430,9 @@ fn validate_extension(
         return Err(fail());
     }
     if method == "extension.preferences"
-        && p.get("settings")
+        && (p.get("settings")
             .is_some_and(|v| !v.is_object() || v.to_string().len() > 1024)
+            || p.get("merge").is_some_and(|v| !v.is_boolean() || !p.contains_key("settings")))
     {
         return Err(fail());
     }

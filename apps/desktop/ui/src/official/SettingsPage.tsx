@@ -4,13 +4,15 @@ import ToolIcon from '../ToolIcon'
 import AgentHelp from '../AgentHelp'
 import StartupSetting from '../StartupSetting'
 import UpdateSetting from '../UpdateSetting'
+import WorkbenchMigration, { type MigrationNavigation } from '../workbench/WorkbenchMigration'
+import { readToolPageSize } from '../workbench/migration'
 import ManagedTasks from '../ManagedTasks'
 import type { WorkbenchContext, UiPrefs } from './Workbench'
 import { KIND_LABEL, TRUST_LABEL, listFrom, toolKindCount, asRecord, parseMaybeJson, trustLevel, trustLabel, formatTs, toolTags, tagClass, StatusBadge } from './Workbench'
 
 const rpc = (method: string, params: unknown = {}) => invoke<any>('rpc', {method, params})
-export default function SettingsPage(props: WorkbenchContext) {
-  const { setPage, tools, agents, status, error, loading, busy, prefs, scanMode, serverSettings, importOpen, setImportOpen, importPath, setImportPath, exportPath, setExportPath, pinnedExecutionSupported, notify, load, updatePrefs, persistScanMode, exportConfig, importConfig, toggleAutoApproval, resetSettings, saveUnknownPerm, statusRec } = props
+export default function SettingsPage(props: WorkbenchContext & { migration?: MigrationNavigation }) {
+  const { setPage, tools, agents, status, error, loading, busy, prefs, scanMode, serverSettings, grouped, migration, pinnedExecutionSupported, notify, load, updatePrefs, persistScanMode, restoreToolDisplay, toggleAutoApproval, resetSettings, saveUnknownPerm, statusRec } = props
   return (
           <>
             <div className="topbar">
@@ -130,55 +132,13 @@ export default function SettingsPage(props: WorkbenchContext) {
                     </button>
                   </div>
                 </div>
+                {migration && <WorkbenchMigration {...migration}
+                  toolDisplay={{ show_hidden: prefs.showHidden, grouped, page_size: readToolPageSize() }}
+                  restoreToolDisplay={restoreToolDisplay} notify={notify}/>}
                 <div className="setting-row">
-                  <div>
-                    <h3>配置管理</h3>
-                    <div className="muted">导出设置及工具报告快照；配置导入恢复设置，不复制本机安装记录。</div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      className="select"
-                      aria-label="导出文件路径"
-                      value={exportPath}
-                      onChange={(e) => setExportPath(e.target.value)}
-                      placeholder="导出路径（留空使用文档目录）"
-                      disabled={busy}
-                    />
-                    <button className="btn" onClick={() => setImportOpen(true)}>
-                      导入配置
-                    </button>
-                    <button className="btn btn-primary" onClick={() => void exportConfig()} disabled={busy}>
-                      {busy ? '导出中…' : '导出配置'}
-                    </button>
-                    <button className="btn btn-danger" onClick={() => void resetSettings()} disabled={busy}>
-                      重置默认设置
-                    </button>
-                  </div>
+                  <div><h3>重置设置</h3></div>
+                  <button className="btn btn-danger" disabled={busy} onClick={() => void resetSettings()}>重置默认设置</button>
                 </div>
-
-                {importOpen && (
-                  <div className="setting-row">
-                    <div>
-                      <h3>导入配置文件</h3>
-                      <div className="muted">支持导出生成的 toolhub-export.json</div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', minWidth: 280 }}>
-                      <input
-                        className="select"
-                        style={{ minWidth: 220 }}
-                        value={importPath}
-                        onChange={(e) => setImportPath(e.target.value)}
-                        placeholder="C:\Users\...\toolhub-export.json"
-                      />
-                      <button className="btn btn-primary" onClick={() => void importConfig()} disabled={busy}>
-                        导入
-                      </button>
-                      <button className="btn" onClick={() => setImportOpen(false)}>
-                        取消
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <aside>

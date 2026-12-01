@@ -7,6 +7,8 @@ const DIALOG: &str = r#"on run argv
         activate
         if operation is "folder" then
             set chosen to choose folder with prompt (item 2 of argv)
+        else if operation is "save_migration" then
+            set chosen to choose file name with prompt "导出 ToolHub 工作台迁移包" default name (item 2 of argv)
         else if operation is "save" then
             set chosen to choose file name with prompt "导出 ToolHub 通用能力包" default name (item 2 of argv)
         else

@@ -65,6 +65,15 @@ impl SkillBundle {
         }
         Ok(())
     }
+    pub fn migration_bytes(&self) -> Result<Vec<u8>, String> {
+        let bytes = self.bytes()?;
+        let value = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        if contains_private_migration_content(&value) {
+            return Err("Skill 含本机路径或疑似凭证，请移除后再迁移正文".into());
+        }
+        Ok(bytes)
+    }
+
     pub fn bytes(&self) -> Result<Vec<u8>, String> {
         self.validate()?;
         let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
@@ -74,6 +83,39 @@ impl SkillBundle {
         Ok(data)
     }
 }
+pub fn contains_private_migration_content(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    use std::sync::OnceLock;
+    static PRIVATE_CONTENT: OnceLock<regex::Regex> = OnceLock::new();
+
+    match value {
+        Value::String(text) => PRIVATE_CONTENT
+            .get_or_init(|| {
+                regex::Regex::new(
+                    r#"(?ix)
+                    \b[a-z]:[\\/]
+                    | (?:^|[\s"'\x60(=])(?:\\\\|//)[^\s\\/]+[\\/][^\s\\/]+
+                    | (?:^|[\s"'\x60(=\[>:：])~?/[\p{L}\p{N}._~@%+-]+
+                    | \bfile://
+                    | \b[a-z][a-z0-9+.-]*://[^/\s@:]+:[^/\s@]+@
+                    | -----BEGIN[\x20\t]+[A-Z\x20]*PRIVATE[\x20\t]+KEY-----
+                    | \b(?:gh[pousr]_|github_pat_|sk-|sk_(?:live|test)_|xox[baprs]-)[a-z0-9_-]{16,}
+                    | \bAKIA[a-z0-9]{16}\b
+                    | \beyJ[a-z0-9_-]{8,}\.eyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}
+                    | \bbearer[\x20\t]+[a-z0-9_./+=-]{4,}
+                    | \b[a-z0-9_]*(?:api[_-]?key|token|secret|password)[\x20\t"']*=[\x20\t]*["'\x60]?[\p{L}\p{N}_./+=-]+
+                    | \b[a-z0-9_]*(?:api[_-]?key|token|secret|password)[\x20\t"']*:[\x20\t]*["'\x60]?[\p{L}\p{N}_./+=-]{8,}
+                    "#,
+                )
+                .expect("static private-content expression")
+            })
+            .is_match(text),
+        Value::Array(items) => items.iter().any(contains_private_migration_content),
+        Value::Object(fields) => fields.values().any(contains_private_migration_content),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -737,6 +737,9 @@ impl DaemonService {
             "manifest":{"id":p.id,"name":p.name,"description":p.description,"requires":[],"optional":[]},
             "compatibility":{"reusable":reusable,"status":p.scope,"issues":p.host_references},
             "status":"workflow_only","dependencies_declared":false,"instruction_authority":false});
+        if reusable {
+            view["content_digest"] = json!(toolhub_core::execution::digest_strings(std::slice::from_ref(&p.digest)));
+        }
         if body && reusable {
             let package =
                 pkg::read_package(&self.distribution_dir()?.join("snapshots").join(&p.digest))

@@ -82,7 +82,15 @@ function WorkbenchApp() {
           : page === 'agent-guide' ? <BuiltinPage id="agents" context={workbench} guide/>
           : item?.cli ? <ExtensionCli key={item.id + item.extension?.digest} item={item} navigate={navigate}/>
           : item?.view ? <ExtensionFrame key={item.id + item.extension?.digest} item={item} navigate={navigate} notify={notify}/>
-          : item ? <BuiltinPage id={item.id} context={workbench}/> : null}
+          : item ? <BuiltinPage id={item.id} context={workbench} migration={page === 'settings' ? {
+            navigation: preferences,
+            restoreNavigation: patch => setPreferences(current => ({
+              ...current,
+              ...patch,
+              ...(patch.pins && { pins: [...new Set([...current.pins, ...patch.pins])].slice(0, 8) }),
+            })),
+            reloadAppearance: host.reload,
+          } : undefined}/> : null}
       </section>
     </main>
   </div>

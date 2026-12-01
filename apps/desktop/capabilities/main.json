@@ -31,6 +31,8 @@
     "allow-market-add",
     "allow-market-share",
     "allow-market-export",
+    "allow-migration-skill-bundle",
+    "allow-save-workbench-migration",
     "allow-extension-catalog",
     "allow-extension-pick",
     "allow-extension-export",

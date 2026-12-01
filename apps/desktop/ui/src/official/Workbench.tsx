@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { TOOL_GROUPED_KEY, TOOL_PAGE_SIZE_KEY, type ToolDisplay } from '../workbench/migration'
 
 type Json = Record<string, unknown> | unknown[] | string | number | boolean | null
 
@@ -174,7 +175,7 @@ export function useWorkbench(enabled: ReadonlySet<string>, nav: NavItem[]) {
   })
   const [tools, setTools] = useState<any[]>([])
   const [searchRows, setSearchRows] = useState<any[]>([])
-  const [grouped, setGrouped] = useState(() => localStorage.getItem('th.grouped') !== 'false')
+  const [grouped, setGrouped] = useState(() => localStorage.getItem(TOOL_GROUPED_KEY) !== 'false')
   const [agents, setAgents] = useState<any[]>([])
   const [envs, setEnvs] = useState<any[]>([])
   const [dups, setDups] = useState<any[]>([])
@@ -191,11 +192,8 @@ export function useWorkbench(enabled: ReadonlySet<string>, nav: NavItem[]) {
   const [prefs, setPrefs] = useState<UiPrefs>(() => loadPrefs())
   const [scanMode, setScanMode] = useState<'quick' | 'full'>('quick')
   const [serverSettings, setServerSettings] = useState<any>(null)
-  const [importOpen, setImportOpen] = useState(false)
-  const [importPath, setImportPath] = useState('')
   const [addToolOpen, setAddToolOpen] = useState(false)
   const [addToolPath, setAddToolPath] = useState('')
-  const [exportPath, setExportPath] = useState('')
   const [agentHelpOpen, setAgentHelpOpen] = useState(false)
   const [pinnedExecutionSupported, setPinnedExecutionSupported] = useState(false)
   useEffect(() => { void invoke<{platform:string}>('app_versions').then(info => setPinnedExecutionSupported(['windows','linux'].includes(info.platform))).catch(() => setPinnedExecutionSupported(false)) }, [])
@@ -348,74 +346,19 @@ export function useWorkbench(enabled: ReadonlySet<string>, nav: NavItem[]) {
     }
   }
 
-  const exportConfig = async () => {
-    try {
-      setBusy(true)
-      const report = await rpc('export.report', {})
-      const settings = await rpc('settings.get', {})
-      const payload = JSON.stringify(
-        {
-          schema: 'toolhub.config/v1',
-          exported_at: new Date().toISOString(),
-          ui_prefs: prefs,
-          settings,
-          report,
-        },
-        null,
-        2,
-      )
-      let path = exportPath
-      if (!path) {
-        path = await invoke<string>('default_export_path_string')
-        setExportPath(path)
-      }
-      const saved = await invoke<string>('save_text_file', { path, contents: payload })
-      notify(`配置已导出到 ${saved}`)
-    } catch (e: any) {
-      fail(e)
-    } finally {
-      setBusy(false)
+  const restoreToolDisplay = (display: ToolDisplay) => {
+    if (display.show_hidden !== undefined) {
+      const next = { ...loadPrefs(), showHidden: display.show_hidden }
+      savePrefs(next)
+      setPrefs(next)
     }
+    if (display.grouped !== undefined) {
+      localStorage.setItem(TOOL_GROUPED_KEY, String(display.grouped))
+      setGrouped(display.grouped)
+    }
+    if (display.page_size !== undefined) localStorage.setItem(TOOL_PAGE_SIZE_KEY, String(display.page_size))
   }
 
-  const importConfig = async () => {
-    try {
-      if (!importPath.trim()) {
-        notify('请填写配置文件路径')
-        return
-      }
-      setBusy(true)
-      const text = await invoke<string>('read_text_file', { path: importPath.trim() })
-      const data = asRecord(JSON.parse(text))
-      const isConfig = data.schema === 'toolhub.config/v1' ||
-        (data.schema === 'toolhub.report/v1' && (data.ui_prefs || data.settings))
-      if (isConfig) {
-        if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
-          throw new Error('配置文件缺少有效的 settings 对象')
-        }
-        const clean = { ...data.settings }
-        delete clean.versions
-        await rpc('settings.set', { settings: clean })
-        if (data.ui_prefs) {
-          const next = parsePrefs(data.ui_prefs)
-          await rpc('policy.set', { scope: 'tool', subject: '*', action: next.unknownPerm })
-          setPrefs(next)
-          savePrefs(next)
-        }
-      } else if (data.schema === 'toolhub.report/v1' && Array.isArray(data.tools)) {
-        await rpc('import.report', { report: data })
-      } else {
-        throw new Error('不支持的配置格式，请选择 ToolHub 导出的 JSON 文件')
-      }
-      if (!await load()) return
-      setImportOpen(false)
-      notify(isConfig ? '配置导入完成；本机工具以实际扫描结果为准' : '已导入工具清单；清单记录需本机扫描确认后才能使用')
-    } catch (e: any) {
-      fail(e)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const toggleAutoApproval = async () => {
     if (!serverSettings || busy) return
@@ -565,6 +508,6 @@ export function useWorkbench(enabled: ReadonlySet<string>, nav: NavItem[]) {
     if (await load()) notify(message)
   }
 
-  return { page, setPage, tools, setTools, searchRows, setSearchRows, grouped, setGrouped, agents, setAgents, envs, setEnvs, dups, setDups, activity, setActivity, status, setStatus, query, setQuery, selected, setSelected, detailTab, setDetailTab, detailData, setDetailData, error, setError, toast, setToast, loading, setLoading, busy, setBusy, prefs, setPrefs, scanMode, setScanMode, serverSettings, setServerSettings, importOpen, setImportOpen, importPath, setImportPath, addToolOpen, setAddToolOpen, addToolPath, setAddToolPath, exportPath, setExportPath, agentHelpOpen, setAgentHelpOpen, pinnedExecutionSupported, setPinnedExecutionSupported, loadSeq, startupScan, searchRef, contentRef, notify, fail, load, onScan, updatePrefs, persistScanMode, exportConfig, importConfig, toggleAutoApproval, resetSettings, openTerminal, revealPath, addToolByPath, saveUnknownPerm, inventoryCounts, filteredTools, cats, cat, setCat, shown, statusRec, refresh }
+  return { page, setPage, tools, setTools, searchRows, setSearchRows, grouped, setGrouped, agents, setAgents, envs, setEnvs, dups, setDups, activity, setActivity, status, setStatus, query, setQuery, selected, setSelected, detailTab, setDetailTab, detailData, setDetailData, error, setError, toast, setToast, loading, setLoading, busy, setBusy, prefs, setPrefs, scanMode, setScanMode, serverSettings, setServerSettings, addToolOpen, setAddToolOpen, addToolPath, setAddToolPath, agentHelpOpen, setAgentHelpOpen, pinnedExecutionSupported, setPinnedExecutionSupported, loadSeq, startupScan, searchRef, contentRef, notify, fail, load, onScan, updatePrefs, persistScanMode, restoreToolDisplay, toggleAutoApproval, resetSettings, openTerminal, revealPath, addToolByPath, saveUnknownPerm, inventoryCounts, filteredTools, cats, cat, setCat, shown, statusRec, refresh }
 }
 export type WorkbenchContext = ReturnType<typeof useWorkbench>

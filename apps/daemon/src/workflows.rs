@@ -778,27 +778,41 @@ impl DaemonService {
         }
         std::fs::read_to_string(path).ok()
     }
+    fn skill_content_digest(view: &Value) -> Option<String> {
+        let instructions = view["instructions"].as_str()?;
+        let manifest = toolhub_core::SkillManifest::validate_json(&view["manifest"]).ok()?;
+        Some(toolhub_core::execution::digest_strings(&[
+            serde_json::to_string(&manifest).ok()?,
+            instructions.to_owned(),
+        ]))
+    }
+
     pub(super) fn list_skill_inventory(&mut self) -> Result<Value, ProtocolError> {
         let distributed=self.distributed_inventory()?;
         let rows = self.registry.list_skills().map_err(db_err)?;
         let mut list = vec![];
         for (id, name, schema, manifest) in rows {
             let m: Value = serde_json::from_str(&manifest).unwrap_or(json!({}));
-            let compatibility = self
-                .resolve_skill(&json!({"id":id}))
-                .map(|v| v["compatibility"].clone())
-                .unwrap_or(
-                    json!({"status":"malformed","reusable":false,"issues":["历史条目格式不完整"]}),
-                );
-            list.push(json!({"id":id,"name":name,"schema":schema,"manifest":m,"compatibility":compatibility,"source_path":self.registry.db.conn.query_row("SELECT path FROM skills WHERE id=?1",[&id],|r|r.get::<_,Option<String>>(0)).ok().flatten()}));
+            let resolved = self.resolve_skill(&json!({"id":id})).ok();
+            let compatibility = resolved.as_ref().map_or_else(
+                || json!({"status":"malformed","reusable":false,"issues":["历史条目格式不完整"]}),
+                |view| view["compatibility"].clone(),
+            );
+            let mut entry = json!({"id":id,"name":name,"schema":schema,"manifest":m,"compatibility":compatibility,"source_path":self.registry.db.conn.query_row("SELECT path FROM skills WHERE id=?1",[&id],|r|r.get::<_,Option<String>>(0)).ok().flatten()});
+            if let Some(digest) = resolved.as_ref().and_then(Self::skill_content_digest) {
+                entry["content_digest"] = json!(digest);
+            }
+            list.push(entry);
         }
         for (owner, bundle) in self.extension_skills()? {
             let manifest = &bundle.manifest;
             let view = self.resolve_skill(&json!({"id":manifest.id}))?;
-            list.push(
-                json!({"id":manifest.id,"name":manifest.name,"schema":manifest.schema,
-                "manifest":manifest,"compatibility":view["compatibility"],"extension_id":owner}),
-            );
+            let mut entry = json!({"id":manifest.id,"name":manifest.name,"schema":manifest.schema,
+                "manifest":manifest,"compatibility":view["compatibility"],"extension_id":owner});
+            if let Some(digest) = Self::skill_content_digest(&view) {
+                entry["content_digest"] = json!(digest);
+            }
+            list.push(entry);
         }
         list.extend(distributed);
         Ok(json!(list))

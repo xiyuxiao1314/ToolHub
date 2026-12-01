@@ -14,9 +14,14 @@ mod extensions;
 mod installation;
 mod integration;
 mod market;
+mod migration;
+use migration::save_workbench_migration;
 use extension_frame::{extension_export_text, extension_view_url, FrameServer};
 use extensions::{extension_catalog, extension_export, extension_pick, extension_repository};
-use market::{market_add, market_export, market_inspect, market_list, market_pick, market_share};
+use market::{
+    market_add, market_export, market_inspect, market_list, market_pick, market_share,
+    migration_skill_bundle,
+};
 #[cfg(target_os = "macos")]
 mod macos;
 mod program_picker;
@@ -296,6 +301,8 @@ fn main() {
             market_add,
             market_share,
             market_export,
+            migration_skill_bundle,
+            save_workbench_migration,
             tool_file_icon,
             default_export_path_string,
             save_text_file,

@@ -114,7 +114,7 @@ MCP search_tools, search_skills and search_programs default to five summary rows
 
 `toolhub.extension/v2` adds views, restricted theme/layout tokens, frontend permissions, dependencies and reserved first-party host_module/navigation references. V1 package bytes/digests remain compatible. Seven first-party snapshots are seeded exactly once; disabling/removing a feature changes navigation and its query availability, preserving all user data. Removing artifact management pauses cleanup deadlines.
 
-`extension.preferences({})` reads the kernel appearance profile; `{settings:{theme_id?,layout?,density?}}` writes it with controller authority. `extension.invoke({id,expected_digest,method,params?})` validates the current enabled snapshot and declared permission, then delegates as an ordinary extension identity; no desktop authority is inherited. Strict method names/types are shared by Rust, schema and TypeScript. Existing MCP schemas/count and five-summary defaults are unchanged. See [extension contract](docs/development/EXTENSIONS.md).
+`extension.preferences({})` reads the kernel appearance profile; `{settings:{theme_id?,layout?,density?}}` writes it with controller authority. The optional boolean `merge` applies only the supplied settings and preserves the other saved values. `extension.invoke({id,expected_digest,method,params?})` validates the current enabled snapshot and declared permission, then delegates as an ordinary extension identity; no desktop authority is inherited. Strict method names/types are shared by Rust, schema and TypeScript. Existing MCP schemas/count and five-summary defaults are unchanged. See [extension contract](docs/development/EXTENSIONS.md).
 
 
 ### Declarative CLI contributions (development beta.4)

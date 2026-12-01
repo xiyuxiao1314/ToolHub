@@ -184,8 +184,16 @@ impl DaemonService {
                             return Err(invalid("invalid layout/density"));
                         }
                     }
+                    let saved = if params["merge"] == true {
+                        let current = self.registry.get_setting("extension_workbench").map_err(db_err)?;
+                        let mut merged = current.and_then(|value| value.as_object().cloned()).unwrap_or_default();
+                        merged.extend(obj.clone());
+                        Value::Object(merged)
+                    } else {
+                        settings.clone()
+                    };
                     self.registry
-                        .set_setting("extension_workbench", settings)
+                        .set_setting("extension_workbench", &saved)
                         .map_err(db_err)?;
                 }
                 Ok(self
@@ -439,6 +447,35 @@ mod tests {
         .unwrap()["conflict"]
             .is_null());
     }
+    #[test]
+    fn merging_workbench_display_preserves_local_disabled_theme_and_untouched_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = DaemonService::open(&dir.path().join("r.sqlite")).unwrap();
+        s.registry
+            .set_setting("extension_workbench", &json!({
+                "theme_id":"community.graphite","layout":"right","density":"compact"
+            }))
+            .unwrap();
+        let update = json!({"settings":{"layout":"top"},"merge":true});
+        assert!(call(&mut s, "extension.preferences", update.clone(), false).is_err());
+        assert_eq!(
+            call(&mut s, "extension.preferences", update, true).unwrap(),
+            json!({"theme_id":"community.graphite","layout":"top","density":"compact"})
+        );
+        assert!(call(
+            &mut s,
+            "extension.preferences",
+            json!({"settings":{"layout":"left","auto_approve_execution":true},"merge":true}),
+            true,
+        ).is_err());
+        assert!(call(
+            &mut s,
+            "extension.preferences",
+            json!({"settings":{"layout":"left"},"merge":"true"}),
+            true,
+        ).is_err());
+    }
+
     #[test]
     fn themes_persist_and_reset_is_kernel_controlled() {
         let dir = tempfile::tempdir().unwrap();
